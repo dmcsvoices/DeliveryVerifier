@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DeliverProof</string>
+
+    <string name="fab_capture">Capture delivery</string>
+    <string name="empty_library">No evidence yet.\nTap the button to capture your first delivery.</string>
+    <string name="perm_camera_rationale">Camera access is required to photograph deliveries.</string>
+    <string name="perm_location_rationale">Location access is required to geotag evidence photos.</string>
+
+    <string name="capture_title">Capture evidence</string>
+    <string name="capture_attach_title">Attach photo</string>
+    <string name="shutter">SNAP</string>
+    <string name="gps_searching">Searching for GPS…</string>
+    <string name="gps_no_fix">No GPS fix yet</string>
+    <string name="save">Save evidence</string>
+    <string name="cancel">Cancel</string>
+    <string name="note_hint">Note (order #, drop-off details…)</string>
+    <string name="review_title">Review &amp; save</string>
+    <string name="saving">Saving…</string>
+    <string name="saved">Evidence saved</string>
+    <string name="save_failed">Save failed</string>
+    <string name="no_location_warning">No GPS fix available. Save without location?</string>
+    <string name="save_anyway">Save anyway</string>
+    <string name="camera_unavailable">Camera not available on this device</string>
+
+    <string name="detail_title">Evidence record</string>
+    <string name="attach_photo">Attach photo</string>
+    <string name="verify_hash">Verify integrity</string>
+    <string name="export">Export package</string>
+    <string name="delete">Delete</string>
+    <string name="hash_verified">Hash matches — file untampered</string>
+    <string name="hash_mismatch">WARNING: hash mismatch — file may have been altered</string>
+    <string name="delete_confirm">Permanently delete this evidence record and its photos?</string>
+    <string name="export_share_title">Share evidence package</string>
+</resources>

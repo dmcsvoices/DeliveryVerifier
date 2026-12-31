@@ -27,6 +27,7 @@
     <string name="attach_photo">Attach photo</string>
     <string name="verify_hash">Verify integrity</string>
     <string name="export">Export package</string>
+    <string name="lookup_address">Look up address (online)</string>
     <string name="delete">Delete</string>
     <string name="hash_verified">Hash matches — file untampered</string>
     <string name="hash_mismatch">WARNING: hash mismatch — file may have been altered</string>

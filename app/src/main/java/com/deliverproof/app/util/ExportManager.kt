@@ -1,5 +1,6 @@
 package com.deliverproof.app.util
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
@@ -31,6 +32,7 @@ object ExportManager {
                 if (f.exists()) addFile(zip, f, "photo_extra.jpg")
             }
 
+            val isoFmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US)
             val json = JSONObject().apply {
                 put("schema", "deliverproof/1")
                 put("id", record.id)
@@ -44,6 +46,13 @@ object ExportManager {
                 put("altitude_m", record.altitudeM)
                 put("accuracy_m", record.accuracyM)
                 put("location_provider", record.locationProvider)
+                // Derived online-lookup data (optional; null when never looked up).
+                put("address_text", record.addressText)
+                put(
+                    "address_lookup_iso",
+                    record.addressLookupMs?.let { isoFmt.format(Date(it)) }
+                )
+                put("address_provider", record.addressProvider)
                 put("photo_sha256", record.photoSha256)
                 put("extra_photo_sha256", record.extraPhotoSha256)
                 put("note", record.note)
@@ -51,7 +60,7 @@ object ExportManager {
                 put("device_manufacturer", record.deviceManufacturer)
                 put("os_version", record.osVersion)
                 put("app_version", record.appVersion)
-                put("exported_at_iso", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date()))
+                put("exported_at_iso", isoFmt.format(Date()))
             }
             zip.putNextEntry(ZipEntry("manifest.json"))
             zip.write(json.toString(2).toByteArray())
@@ -67,6 +76,9 @@ object ExportManager {
                 appendLine("altitude_m,${record.altitudeM ?: ""}")
                 appendLine("accuracy_m,${record.accuracyM ?: ""}")
                 appendLine("location_provider,${record.locationProvider ?: ""}")
+                appendLine("address,\"${(record.addressText ?: "").replace("\"", "\"\"")}\"")
+                appendLine("address_lookup_iso,${record.addressLookupMs?.let { isoFmt.format(Date(it)) } ?: ""}")
+                appendLine("address_provider,${record.addressProvider ?: ""}")
                 appendLine("photo_sha256,${record.photoSha256}")
                 appendLine("extra_photo_sha256,${record.extraPhotoSha256 ?: ""}")
                 appendLine("note,\"${(record.note ?: "").replace("\"", "\"\"")}\"")
@@ -100,8 +112,12 @@ object ExportManager {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, null).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        })
+        // With createChooser, the URI grant must be on the CHOOSER intent too
+        // (plus clipData), or target apps / the chooser preview get SecurityException.
+        val chooser = Intent.createChooser(intent, null).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData = ClipData.newRawUri("", uri)
+        }
+        context.startActivity(chooser)
     }
 }

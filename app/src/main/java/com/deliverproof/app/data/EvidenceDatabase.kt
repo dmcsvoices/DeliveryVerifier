@@ -14,7 +14,7 @@ class EvidenceDatabase(context: Context) :
 
     companion object {
         private const val DB_NAME = "deliverproof.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
         const val TABLE = "evidence"
     }
 
@@ -41,7 +41,10 @@ class EvidenceDatabase(context: Context) :
                 device_model TEXT NOT NULL,
                 device_manufacturer TEXT NOT NULL,
                 os_version TEXT NOT NULL,
-                app_version TEXT NOT NULL
+                app_version TEXT NOT NULL,
+                address_text TEXT,
+                address_lookup_ms INTEGER,
+                address_provider TEXT
             )
             """.trimIndent()
         )
@@ -49,7 +52,25 @@ class EvidenceDatabase(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // v1 is the first schema; future migrations go here.
+        if (oldVersion < 2) {
+            // v2: optional online address-lookup results (derived, non-authoritative).
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN address_text TEXT")
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN address_lookup_ms INTEGER")
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN address_provider TEXT")
+        }
+    }
+
+    fun updateAddress(id: Long, addressText: String, lookupMs: Long, provider: String) {
+        writableDatabase.update(
+            TABLE,
+            ContentValues().apply {
+                put("address_text", addressText)
+                put("address_lookup_ms", lookupMs)
+                put("address_provider", provider)
+            },
+            "id = ?",
+            arrayOf(id.toString())
+        )
     }
 
     fun insert(record: EvidenceRecord): Long = writableDatabase.insert(
@@ -125,6 +146,17 @@ class EvidenceDatabase(context: Context) :
         fun colDouble(name: String): Double? =
             if (c.isNull(c.getColumnIndexOrThrow(name))) null else c.getDouble(c.getColumnIndexOrThrow(name))
 
+        // Tolerates columns missing on very old databases that predate a migration.
+        fun colOrNull(name: String): String? {
+            val idx = c.getColumnIndex(name)
+            return if (idx < 0 || c.isNull(idx)) null else c.getString(idx)
+        }
+
+        fun colLongOrNull(name: String): Long? {
+            val idx = c.getColumnIndex(name)
+            return if (idx < 0 || c.isNull(idx)) null else c.getLong(idx)
+        }
+
         return EvidenceRecord(
             id = c.getLong(c.getColumnIndexOrThrow("id")),
             capturedAtMs = c.getLong(c.getColumnIndexOrThrow("captured_at_ms")),
@@ -145,7 +177,10 @@ class EvidenceDatabase(context: Context) :
             deviceModel = c.getString(c.getColumnIndexOrThrow("device_model")),
             deviceManufacturer = c.getString(c.getColumnIndexOrThrow("device_manufacturer")),
             osVersion = c.getString(c.getColumnIndexOrThrow("os_version")),
-            appVersion = c.getString(c.getColumnIndexOrThrow("app_version"))
+            appVersion = c.getString(c.getColumnIndexOrThrow("app_version")),
+            addressText = colOrNull("address_text"),
+            addressLookupMs = colLongOrNull("address_lookup_ms"),
+            addressProvider = colOrNull("address_provider")
         )
     }
 }

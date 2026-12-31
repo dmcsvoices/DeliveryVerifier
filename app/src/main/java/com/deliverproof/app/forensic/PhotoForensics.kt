@@ -1,7 +1,14 @@
 package com.deliverproof.app.forensic
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
+import java.io.FileOutputStream
 import java.io.FileInputStream
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -74,6 +81,119 @@ object PhotoForensics {
         }
 
         exif.saveAttributes()
+    }
+
+    /**
+     * Burns a visible forensic band into the bottom of the JPEG: capture
+     * date/time + GPS coordinates (and accuracy/altitude when known).
+     *
+     * MUST run before stampExif() (bitmap re-encoding drops EXIF) and before
+     * sha256() (the hash must cover the final pixels). The address is NOT
+     * stamped here: addresses come from an optional online lookup that
+     * happens after capture, and altering pixels afterwards would break the
+     * file's hash. Addresses live in the database and export manifests only.
+     */
+    fun stampPixels(jpeg: File, fix: GeoFix?, capturedAtMs: Long) {
+        // Decode with a sample size that keeps the longest side <= 4096 px.
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(jpeg.absolutePath, bounds)
+        var sample = 1
+        val maxSide = maxOf(bounds.outWidth, bounds.outHeight)
+        while (maxSide / (sample * 2L) >= 4096) sample *= 2
+
+        val bmp = try {
+            BitmapFactory.decodeFile(
+                jpeg.absolutePath,
+                BitmapFactory.Options().apply { inSampleSize = sample }
+            )
+        } catch (e: OutOfMemoryError) {
+            null
+        } ?: return // undecodable or out of memory: leave the file untouched
+
+        try {
+            // Rotate upright so the band lands on the visually-bottom edge,
+            // draw, then rotate back (90-degree rotations are lossless).
+            val orientation = ExifInterface(jpeg.absolutePath).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+            )
+            val uprightDegrees = when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            var canvasBmp = bmp
+            if (uprightDegrees != 0f) {
+                canvasBmp = rotate(bmp, uprightDegrees) ?: bmp
+            }
+
+            val w = canvasBmp.width
+            val h = canvasBmp.height
+            val canvas = Canvas(canvasBmp)
+            val bandH = h * 0.085f
+            val bandTop = h - bandH
+
+            canvas.drawRect(
+                0f, bandTop, w.toFloat(), h.toFloat(),
+                Paint().apply { color = 0x99000000.toInt() } // translucent black
+            )
+            canvas.drawLine(
+                0f, bandTop, w.toFloat(), bandTop,
+                Paint().apply { color = Color.WHITE; strokeWidth = w * 0.002f }
+            )
+
+            val localFormat = SimpleDateFormat("yyyy-MM-dd  HH:mm:ss", Locale.US)
+            localFormat.timeZone = TimeZone.getDefault()
+            val tzName = TimeZone.getDefault().getDisplayName(false, TimeZone.SHORT)
+            val line1 = "${localFormat.format(Date(capturedAtMs))}  $tzName"
+            val line2 = if (fix != null) {
+                buildString {
+                    append("GPS %.6f, %.6f".format(fix.latitude, fix.longitude))
+                    append("  ±%.0f m".format(fix.accuracyM))
+                    fix.altitudeM?.let { append("  alt %.0f m".format(it)) }
+                }
+            } else {
+                "GPS: no fix"
+            }
+
+            val paintBig = Paint(
+                Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG
+            ).apply {
+                color = Color.WHITE
+                textSize = bandH * 0.36f
+                typeface = Typeface.DEFAULT_BOLD
+                setShadowLayer(bandH * 0.03f, 0f, 0f, Color.BLACK)
+            }
+            val paintSmall = Paint(
+                Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG
+            ).apply {
+                color = 0xE6E6E6.toInt()
+                textSize = bandH * 0.28f
+                typeface = Typeface.DEFAULT
+                setShadowLayer(bandH * 0.03f, 0f, 0f, Color.BLACK)
+            }
+            val padX = w * 0.02f
+            canvas.drawText(line1, padX, bandTop + bandH * 0.40f, paintBig)
+            canvas.drawText(line2, padX, bandTop + bandH * 0.80f, paintSmall)
+
+            // Rotate back to the stored orientation before compressing.
+            var outBmp = canvasBmp
+            if (uprightDegrees != 0f && canvasBmp !== bmp) {
+                outBmp = rotate(canvasBmp, -uprightDegrees) ?: canvasBmp
+            }
+
+            FileOutputStream(jpeg).use { out ->
+                outBmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+            if (outBmp !== bmp) outBmp.recycle()
+        } finally {
+            bmp.recycle()
+        }
+    }
+
+    private fun rotate(src: Bitmap, degrees: Float): Bitmap? {
+        val matrix = android.graphics.Matrix().apply { postRotate(degrees) }
+        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
     }
 
     private fun toDegMinSec(degrees: Double): String {

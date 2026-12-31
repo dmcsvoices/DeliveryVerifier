@@ -231,6 +231,7 @@ class CaptureActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val recordId = withContext(Dispatchers.IO) {
+                    PhotoForensics.stampPixels(photo, fix, capturedAt)
                     PhotoForensics.stampExif(photo, fix, capturedAt)
                     val hash = PhotoForensics.sha256(photo)
 

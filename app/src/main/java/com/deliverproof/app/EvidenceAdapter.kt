@@ -33,7 +33,9 @@ class EvidenceAdapter(
         val record = items[position]
         with(holder.binding) {
             time.text = timeFormat.format(Date(record.capturedAtMs))
-            note.text = record.note?.ifBlank { null } ?: "—"
+            note.text = record.note?.ifBlank { null }
+                ?: record.addressText?.ifBlank { null }?.let { "📍 $it" }
+                ?: "—"
             subline.text = buildString {
                 append("±${record.accuracyM?.let { "%.0f".format(it) } ?: "?"} m")
                 if (record.latitude != null && record.longitude != null) {

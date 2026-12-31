@@ -24,13 +24,24 @@ until the driver chooses to export it.
 - An independent device with its own camera, GPS, and clock creates a second,
   corroborating source of truth.
 - Everything is stored locally (app-private storage) and exported only on
-  demand. Nothing is uploaded, ever.
+  demand. Nothing is uploaded automatically, ever — the only network call the
+  app can make is the address lookup you explicitly tap (and it sends just the
+  coordinates for that one record).
 
 ## Features (v0.1)
 
 - One-tap evidence capture: CameraX preview → shutter → GPS fix → review → save
+- **Visible forensic overlay**: capture date/time + GPS coordinates burned into
+  the photo pixels themselves (bottom band), so the image is self-describing
+  even stripped of metadata
 - Automatic EXIF embedding: capture time + GPS coordinates written into the
   JPEG itself (survives copy/export)
+- **Optional online address lookup**: tap "Look up address (online)" to resolve
+  the record's GPS to a street address via OpenStreetMap Nominatim (free, no
+  account). The address is stored *beside* the evidence as derived metadata —
+  labeled with lookup time + provider, never inside the hashed photo — so the
+  tamper-proof hash still covers only the original capture. Capture itself
+  remains 100% offline.
 - SHA-256 hash of every stored photo, recorded in a local SQLite database
 - Monotonic clock capture (`elapsedRealtime`, `uptimeMillis`) alongside wall
   clock for time-tamper detection
@@ -39,7 +50,9 @@ until the driver chooses to export it.
   working phone) to tie metadata together
 - Evidence list with detail view (full metadata + hash verification)
 - ZIP export via Android share sheet: photos + `manifest.json` + `manifest.csv`
-- 100% offline — the app declares no INTERNET permission at all
+  (manifests include the address lookup fields when present)
+- Offline by design: the capture/evidence pipeline never touches the network.
+  The single exception is the explicit, on-demand address lookup (see below).
 
 ## Project layout
 
@@ -112,14 +125,19 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | `CAMERA`                | Capture delivery photos                                     |
 | `ACCESS_FINE_LOCATION`  | Precise GPS coordinates for the evidence record             |
 | `ACCESS_COARSE_LOCATION`| Fallback fix when GPS has no lock                           |
+| `INTERNET`              | **Only** the explicit "Look up address" button (OpenStreetMap Nominatim). Never used during capture; nothing is uploaded automatically. |
 
-Notably **absent**: `INTERNET` (app is provably offline), storage permissions
+Note: `INTERNET` is declared solely for the explicit address-lookup button —
+the capture pipeline makes no network calls. Also **absent**: storage
+permissions
 (all writes go to app-private storage), contacts, phone state, etc.
 
 ## Roadmap
 
+- [x] v0.2 — visible date/GPS overlay burned into captured photos
+- [x] v0.2 — online GPS→address lookup (optional, explicit, derived metadata)
 - [ ] v0.2 — hash re-verification badge on detail screen (re-hash file, compare to DB)
-- [ ] v0.2 — CSV/JSON manifest export options + share to email/cloud *of choice*
+- [x] v0.2 — CSV/JSON manifest export + share sheet (share-URI permission bug fixed)
 - [ ] v0.3 — tamper detection: flag records where monotonic clock vs wall clock drift
 - [ ] v0.3 — barcode/QR scan of package label tied into the record
 - [ ] v0.4 — optional encrypted evidence bundle (age-password) for safekeeping

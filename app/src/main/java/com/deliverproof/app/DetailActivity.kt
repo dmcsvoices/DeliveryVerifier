@@ -11,6 +11,8 @@ import androidx.lifecycle.lifecycleScope
 import com.deliverproof.app.data.EvidenceDatabase
 import com.deliverproof.app.data.EvidenceRecord
 import com.deliverproof.app.databinding.ActivityDetailBinding
+import com.deliverproof.app.forensic.AddressLookup
+import com.deliverproof.app.forensic.GeoFix
 import com.deliverproof.app.forensic.PhotoForensics
 import com.deliverproof.app.util.ExportManager
 import com.google.android.material.snackbar.Snackbar
@@ -18,6 +20,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Review a single evidence record: full metadata, photo preview,
@@ -52,6 +57,7 @@ class DetailActivity : AppCompatActivity() {
         binding.btnAttach.setOnClickListener { launchAttach() }
         binding.btnExport.setOnClickListener { exportPackage() }
         binding.btnDelete.setOnClickListener { confirmDelete() }
+        binding.btnLookup.setOnClickListener { lookupAddress() }
 
         val id = intent.getLongExtra(EXTRA_RECORD_ID, -1L)
         lifecycleScope.launch {
@@ -88,6 +94,15 @@ class DetailActivity : AppCompatActivity() {
                 appendLine()
                 appendLine("Note:         ${record.note}")
             }
+            if (!record.addressText.isNullOrBlank()) {
+                val lookedUp = record.addressLookupMs?.let {
+                    SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(it))
+                } ?: "unknown time"
+                appendLine()
+                appendLine("Address:      ${record.addressText}")
+                appendLine("              (looked up $lookedUp via ${record.addressProvider ?: "unknown"};")
+                appendLine("               added after capture, not part of the photo hash)")
+            }
             appendLine()
             appendLine("Device:        ${record.deviceManufacturer} ${record.deviceModel}")
             appendLine("OS:            ${record.osVersion}")
@@ -123,6 +138,50 @@ class DetailActivity : AppCompatActivity() {
         )
     }
 
+    /**
+     * Optional online lookup: GPS -> street address via OpenStreetMap Nominatim.
+     * Only network feature in the app; result is stored as derived metadata
+     * beside the record, never inside the hashed photo.
+     */
+    private fun lookupAddress() {
+        val current = record ?: return
+        val lat = current.latitude
+        val lon = current.longitude
+        if (lat == null || lon == null) {
+            Snackbar.make(
+                binding.root,
+                "This record has no GPS coordinates to look up.",
+                Snackbar.LENGTH_LONG
+            ).show()
+            return
+        }
+        binding.btnLookup.isEnabled = false
+        Snackbar.make(binding.root, "Looking up address…", Snackbar.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val result = runCatching { AddressLookup.reverseGeocode(lat, lon) }
+            binding.btnLookup.isEnabled = true
+            result.onSuccess { r ->
+                val now = System.currentTimeMillis()
+                withContext(Dispatchers.IO) {
+                    database.updateAddress(current.id, r.addressText, now, r.provider)
+                }
+                val updated = withContext(Dispatchers.IO) { database.getById(current.id) }
+                if (updated != null) {
+                    record = updated
+                    render(updated)
+                }
+                Snackbar.make(binding.root, "Address saved to this record.", Snackbar.LENGTH_SHORT).show()
+            }.onFailure { e ->
+                Snackbar.make(
+                    binding.root,
+                    "Address lookup failed: ${e.message}. " +
+                        "The phone needs Wi-Fi or mobile data for this one step.",
+                    Snackbar.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
     private fun attachExtraPhoto(file: File) {
         val current = record ?: return
         lifecycleScope.launch {
@@ -133,6 +192,14 @@ class DetailActivity : AppCompatActivity() {
                 file.delete()
 
                 val (hash, _) = withContext(Dispatchers.IO) {
+                    val fix = if (current.latitude != null && current.longitude != null) {
+                        GeoFix(
+                            current.latitude, current.longitude,
+                            current.altitudeM, current.accuracyM ?: 0f,
+                            current.locationProvider ?: "unknown", current.capturedAtMs
+                        )
+                    } else null
+                    PhotoForensics.stampPixels(stored, fix, current.capturedAtMs)
                     PhotoForensics.stampExif(stored, null, current.capturedAtMs)
                     PhotoForensics.sha256(stored) to Unit
                 }

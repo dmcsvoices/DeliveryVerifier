@@ -12,7 +12,40 @@ phone** (separate from the phone running the delivery platform). Captures photo
 (no INTERNET permission at all), exports ZIP evidence packages on demand.
 See `README.md` for full feature/roadmap detail.
 
-## Current state — v0.1.0 COMPLETE & PUSHED
+## Current state — v0.2 features COMPLETE, DEVICE-TESTED (uncommitted)
+
+### Device testing done (2026-12-31, this session)
+- OnePlus 6T (A6013, Android 11) connected via **wireless adb** at
+  `192.168.1.82:38253` (port changes when wireless debugging toggles —
+  re-`adb connect`).
+- Full flow verified on device: launch → capture (camera + GPS fix) → review
+  → save → list → detail → export ZIP → share sheet.
+- DB migration v1→v2 tested in place (address columns added, records intact).
+- Address lookup verified live: GPS → "16213, Upland Avenue, Fontana, CA" via
+  Nominatim; photo hash unchanged by lookup; manifests include address fields.
+- Photo overlay verified: pixel band + EXIF + hash all consistent on a real
+  capture.
+
+### What changed since v0.1.0 (needs commit)
+- `PhotoForensics.stampPixels()` — date/GPS band burned into photos at save
+  (before EXIF stamp + hash; orientation-aware, OOM fallback).
+- `AddressLookup.kt` — optional Nominatim reverse geocoding; INTERNET
+  permission added (manifest comment explains the limited use).
+- DB v2: `address_text` / `address_lookup_ms` / `address_provider` columns.
+- Detail screen: "Look up address (online)" button + address display with
+  lookup-time/provider disclaimer; list shows 📍 address when no note.
+- Export manifests include address fields.
+- **Bug fix**: share-sheet SecurityException — FileProvider URI grant must be
+  on the chooser intent (+ clipData), not just the inner intent.
+
+### Known loose ends
+- Detail screen "Verify integrity" button re-stamps EXIF before re-hashing —
+  suspicious (rewriting EXIF can change file bytes → false mismatch). Review.
+- Demo watermark image on build host: `/tmp/dp_photo_watermarked.jpg`.
+- Test record id=3 on the phone has the Fontana address; ids 1–2 were
+  accidentally deleted during adb tap-testing.
+
+## Previous state — v0.1.0 COMPLETE & PUSHED
 
 - ✅ Full app scaffold written (Kotlin, Views + Material 3, CameraX, SQLite,
   EXIF stamping, SHA-256 hashing, ZIP export via FileProvider)

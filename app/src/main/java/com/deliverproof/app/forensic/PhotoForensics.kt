@@ -91,9 +91,21 @@ object PhotoForensics {
      * sha256() (the hash must cover the final pixels). The address is NOT
      * stamped here: addresses come from an optional online lookup that
      * happens after capture, and altering pixels afterwards would break the
-     * file's hash. Addresses live in the database and export manifests only.
+     * file's hash. When [addressLine] is provided (address lookup has run),
+     * the band grows to three lines and includes the address.
      */
-    fun stampPixels(jpeg: File, fix: GeoFix?, capturedAtMs: Long) {
+    /**
+     * Draws the overlay band in place. Returns true when the file was
+     * re-written, false when the image could not be decoded (file left
+     * untouched) — callers must treat false as a failure, not a success.
+     */
+    fun stampPixels(
+        jpeg: File,
+        fix: GeoFix?,
+        capturedAtMs: Long,
+        addressLine: String? = null,
+        opaqueBand: Boolean = false
+    ): Boolean {
         // Decode with a sample size that keeps the longest side <= 4096 px.
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(jpeg.absolutePath, bounds)
@@ -108,7 +120,7 @@ object PhotoForensics {
             )
         } catch (e: OutOfMemoryError) {
             null
-        } ?: return // undecodable or out of memory: leave the file untouched
+        } ?: return false // undecodable or out of memory: leave the file untouched
 
         try {
             // Rotate upright so the band lands on the visually-bottom edge,
@@ -126,16 +138,31 @@ object PhotoForensics {
             if (uprightDegrees != 0f) {
                 canvasBmp = rotate(bmp, uprightDegrees) ?: bmp
             }
+            // BitmapFactory may hand back an immutable bitmap (notably when
+            // decoding an already-upright JPEG straight from file); Canvas
+            // refuses to draw on those. Work on a mutable copy in that case.
+            if (!canvasBmp.isMutable) {
+                val mutableCopy = canvasBmp.copy(Bitmap.Config.ARGB_8888, true)
+                if (mutableCopy == null) {
+                    if (canvasBmp !== bmp) canvasBmp.recycle()
+                    return false
+                }
+                if (canvasBmp !== bmp) canvasBmp.recycle()
+                canvasBmp = mutableCopy
+            }
 
             val w = canvasBmp.width
             val h = canvasBmp.height
             val canvas = Canvas(canvasBmp)
-            val bandH = h * 0.085f
+            // Taller band when an address line is present (3 lines instead of 2).
+            val bandH = if (addressLine != null) h * 0.125f else h * 0.085f
             val bandTop = h - bandH
 
             canvas.drawRect(
                 0f, bandTop, w.toFloat(), h.toFloat(),
-                Paint().apply { color = 0x99000000.toInt() } // translucent black
+                // Translucent on first stamp; opaque on re-stamps so the new
+                // band fully covers any previous band text.
+                Paint().apply { color = if (opaqueBand) 0xFF000000.toInt() else 0x99000000.toInt() }
             )
             canvas.drawLine(
                 0f, bandTop, w.toFloat(), bandTop,
@@ -167,14 +194,43 @@ object PhotoForensics {
             val paintSmall = Paint(
                 Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG
             ).apply {
-                color = 0xE6E6E6.toInt()
+                // NB: 8-digit ARGB literal — a bare 0xE6E6E6 would be
+                // fully transparent (alpha 0x00) and draw nothing.
+                color = 0xE6E6E6FF.toInt()
                 textSize = bandH * 0.28f
                 typeface = Typeface.DEFAULT
                 setShadowLayer(bandH * 0.03f, 0f, 0f, Color.BLACK)
             }
             val padX = w * 0.02f
-            canvas.drawText(line1, padX, bandTop + bandH * 0.40f, paintBig)
-            canvas.drawText(line2, padX, bandTop + bandH * 0.80f, paintSmall)
+            val y1 = bandTop + bandH * if (addressLine != null) 0.32f else 0.40f
+            val y2 = bandTop + bandH * if (addressLine != null) 0.58f else 0.80f
+            canvas.drawText(line1, padX, y1, paintBig)
+            canvas.drawText(line2, padX, y2, paintSmall)
+
+            addressLine?.let { text ->
+                val addrPaint = Paint(
+                    Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG
+                ).apply {
+                    color = Color.WHITE
+                    textSize = bandH * 0.30f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setShadowLayer(bandH * 0.03f, 0f, 0f, Color.BLACK)
+                }
+                // Shrink to fit; truncate with an ellipsis if even the minimum is too wide.
+                val maxTextW = w * 0.96f
+                val minSize = bandH * 0.14f
+                while (addrPaint.textSize > minSize && addrPaint.measureText(text) > maxTextW) {
+                    addrPaint.textSize *= 0.95f
+                }
+                var display = text
+                if (addrPaint.measureText(display) > maxTextW) {
+                    while (display.isNotEmpty() && addrPaint.measureText("$display…") > maxTextW) {
+                        display = display.dropLast(1)
+                    }
+                    display += "…"
+                }
+                canvas.drawText(display, padX, bandTop + bandH * 0.86f, addrPaint)
+            }
 
             // Rotate back to the stored orientation before compressing.
             var outBmp = canvasBmp
@@ -189,6 +245,7 @@ object PhotoForensics {
         } finally {
             bmp.recycle()
         }
+        return true
     }
 
     private fun rotate(src: Bitmap, degrees: Float): Bitmap? {

@@ -14,7 +14,7 @@ class EvidenceDatabase(context: Context) :
 
     companion object {
         private const val DB_NAME = "deliverproof.db"
-        private const val DB_VERSION = 2
+        private const val DB_VERSION = 3
         const val TABLE = "evidence"
     }
 
@@ -44,7 +44,10 @@ class EvidenceDatabase(context: Context) :
                 app_version TEXT NOT NULL,
                 address_text TEXT,
                 address_lookup_ms INTEGER,
-                address_provider TEXT
+                address_provider TEXT,
+                overlay_photo_sha256 TEXT,
+                overlay_stamp_ms INTEGER,
+                overlay_stamp_reason TEXT
             )
             """.trimIndent()
         )
@@ -58,6 +61,27 @@ class EvidenceDatabase(context: Context) :
             db.execSQL("ALTER TABLE $TABLE ADD COLUMN address_lookup_ms INTEGER")
             db.execSQL("ALTER TABLE $TABLE ADD COLUMN address_provider TEXT")
         }
+        if (oldVersion < 3) {
+            // v3: pixel-overlay stamping audit trail. The capture-time hash
+            // stays as the anchor; these record the latest file hash whenever
+            // the overlay was written/refreshed (address lookup, export).
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN overlay_photo_sha256 TEXT")
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN overlay_stamp_ms INTEGER")
+            db.execSQL("ALTER TABLE $TABLE ADD COLUMN overlay_stamp_reason TEXT")
+        }
+    }
+
+    fun updateOverlayStamp(id: Long, sha256: String, stampedAtMs: Long, reason: String) {
+        writableDatabase.update(
+            TABLE,
+            ContentValues().apply {
+                put("overlay_photo_sha256", sha256)
+                put("overlay_stamp_ms", stampedAtMs)
+                put("overlay_stamp_reason", reason)
+            },
+            "id = ?",
+            arrayOf(id.toString())
+        )
     }
 
     fun updateAddress(id: Long, addressText: String, lookupMs: Long, provider: String) {
@@ -180,7 +204,10 @@ class EvidenceDatabase(context: Context) :
             appVersion = c.getString(c.getColumnIndexOrThrow("app_version")),
             addressText = colOrNull("address_text"),
             addressLookupMs = colLongOrNull("address_lookup_ms"),
-            addressProvider = colOrNull("address_provider")
+            addressProvider = colOrNull("address_provider"),
+            overlayPhotoSha256 = colOrNull("overlay_photo_sha256"),
+            overlayStampMs = colLongOrNull("overlay_stamp_ms"),
+            overlayStampReason = colOrNull("overlay_stamp_reason")
         )
     }
 }

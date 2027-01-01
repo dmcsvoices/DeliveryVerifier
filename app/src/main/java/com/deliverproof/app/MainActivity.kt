@@ -51,6 +51,17 @@ class MainActivity : AppCompatActivity() {
         binding.recycler.adapter = adapter
 
         binding.fabCapture.setOnClickListener { ensurePermissionsThenCapture() }
+
+        binding.toolbar.inflateMenu(R.menu.main_menu)
+        binding.toolbar.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.action_daily_map -> {
+                    startActivity(Intent(this, DailyMapActivity::class.java))
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     override fun onResume() {

@@ -231,7 +231,9 @@ class CaptureActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val recordId = withContext(Dispatchers.IO) {
-                    PhotoForensics.stampPixels(photo, fix, capturedAt)
+                    // Pixel overlay is deliberately DEFERRED until the address is
+                    // known (or first export/share) — see DetailActivity.stampOverlay.
+                    // EXIF + hash still happen now, so the capture is anchored immediately.
                     PhotoForensics.stampExif(photo, fix, capturedAt)
                     val hash = PhotoForensics.sha256(photo)
 

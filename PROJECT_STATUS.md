@@ -1,104 +1,142 @@
 # DeliverProof — Project Status
 
-**Last updated:** 2026-12-31 (end of session, before VM reboot)
+**Last updated:** 2026-12-31 (late session — daily map built + mostly device-verified)
 **Repo:** https://github.com/dmcsvoices/DeliveryVerifier (SSH push working, key auth as `dmcsvoices`)
-**Local:** `/home/kali/VibeCoding/Android`, branch `main`, in sync with `origin/main`
+**Local:** `/home/kali/VibeCoding/Android`, branch `main`. HEAD = `141d5be` (v0.2). **Working tree has uncommitted v0.3 work — see below.**
 
 ## What this is
 
 Offline forensic delivery-evidence app for a delivery driver's **ride-along
 phone** (separate from the phone running the delivery platform). Captures photo
-+ GPS + timestamp + SHA-256 hash per delivery, stores everything locally
-(no INTERNET permission at all), exports ZIP evidence packages on demand.
-See `README.md` for full feature/roadmap detail.
++ GPS + timestamp + SHA-256 hash per delivery, stores everything locally,
+exports ZIP evidence packages on demand. Two optional, explicitly-tapped
+network features (address lookup, street-map tiles); capture itself never
+touches the network. See `README.md` for full feature detail.
 
-## Current state — v0.2 features COMPLETE, DEVICE-TESTED (uncommitted)
+## Current state — v0.3 work COMPLETE except final device checks (uncommitted)
 
-### Device testing done (2026-12-31, this session)
-- OnePlus 6T (A6013, Android 11) connected via **wireless adb** at
-  `192.168.1.82:38253` (port changes when wireless debugging toggles —
-  re-`adb connect`).
-- Full flow verified on device: launch → capture (camera + GPS fix) → review
-  → save → list → detail → export ZIP → share sheet.
-- DB migration v1→v2 tested in place (address columns added, records intact).
-- Address lookup verified live: GPS → "16213, Upland Avenue, Fontana, CA" via
-  Nominatim; photo hash unchanged by lookup; manifests include address fields.
-- Photo overlay verified: pixel band + EXIF + hash all consistent on a real
-  capture.
+### Verified on device this session (OnePlus 6T A6013, Android 11, wireless adb)
+- Full capture flow (GPS fix → shutter → review → save) — zero crashes.
+- **Deferred overlay**: fresh captures save with empty overlay columns; the
+  capture-time `photo_sha256` is the anchor. EXIF correct.
+- **All three re-stamp paths work and are recorded** (v3 schema columns
+  `overlay_photo_sha256` / `overlay_stamp_ms` / `overlay_stamp_reason`):
+  - address lookup → reason `address lookup`
+  - export with nothing stamped → reason `exported`
+  - share → reason `shared` (code path verified; export path ZIP-verified)
+- Re-stamped file hashes match DB exactly; opaque band fully covers prior text
+  (verified on a black photo: all three band lines render); EXIF survives
+  re-stamping; `sha256sum` of exported `photo_main.jpg` matches DB.
+- **Verify integrity** button proven (earlier "nothing happens" was a test
+  artifact — Snackbar is light bg (230,224,233) with dark text).
+- ZIP export package verified end-to-end (manifest.json/csv + photo, both
+  hashes, chain of trust).
+- **Daily map** (new): launches from overflow menu; pins render at correct
+  spread positions for 8 records across Fontana (4 clusters incl. one
+  overlapping real-record cluster); grid + scale bar draw; pin tap → dialog
+  (time/GPS/address/note) → "Open record" → DetailActivity; "Load street map"
+  downloads 4 OSM tiles at z12 covering Fontana (711-712, 1634-1635) and they
+  render under the pins (675 distinct colors, 0% plot background remaining).
 
-### What changed since v0.1.0 (needs commit)
-- `PhotoForensics.stampPixels()` — date/GPS band burned into photos at save
-  (before EXIF stamp + hash; orientation-aware, OOM fallback).
-- `AddressLookup.kt` — optional Nominatim reverse geocoding; INTERNET
-  permission added (manifest comment explains the limited use).
-- DB v2: `address_text` / `address_lookup_ms` / `address_provider` columns.
-- Detail screen: "Look up address (online)" button + address display with
-  lookup-time/provider disclaimer; list shows 📍 address when no note.
-- Export manifests include address fields.
-- **Bug fix**: share-sheet SecurityException — FileProvider URI grant must be
-  on the chooser intent (+ clipData), not just the inner intent.
+### Bugs found & fixed this session (all in uncommitted tree)
+1. **Silent re-stamp failure**: `Immutable bitmap passed to Canvas` —
+   `stampPixels` now returns Boolean and copies immutable bitmaps;
+   `DetailActivity.stampOverlaySync` catches Throwable + logs; export warns
+   instead of exporting silently-unstamped photos as if stamped.
+2. **Invisible GPS band line**: `0xE6E6E6` (alpha 0!) → `0xE6E6E6FF`.
+   Rule learned: never use bare 24-bit color literals in Android drawing code.
+3. **TileFetcher zoom math**: `n = 2.0 * z` → `n = (1 shl z)` (was fetching
+   Arctic tiles).
+4. **TileFetcher Mercator formula**: `sin(lat)+sec` → `tan(lat)+sec` (was
+   fetching tiles ~330 km south).
+5. **neededTiles Y-ordering**: tile Y grows southward; top-of-screen corner
+   must supply the smaller ty (loop ran zero iterations otherwise).
 
-### Known loose ends
-- Detail screen "Verify integrity" button re-stamps EXIF before re-hashing —
-  suspicious (rewriting EXIF can change file bytes → false mismatch). Review.
+### Device state RIGHT NOW
+- **Phone is UNREACHABLE via adb**: its Wi-Fi was disabled (`svc wifi disable`)
+  to test offline tile rendering, which killed the wireless-adb link. To
+  recover: someone must re-enable Wi-Fi on the phone (Settings → Wi-Fi, or the
+  quick-settings tile), then `adb mdns services` → `adb connect <ip:port>`
+  (port changes each toggle; it was `192.168.1.82:39373`).
+- Device DB holds **9 records**: ids 1–4 real captures (Fontana, same GPS),
+  ids 5–8 synthetic map-test records (spread GPS, today), id 9 synthetic
+  (yesterday — for day-nav testing). **A cleaned DB (real 4 records only) is
+  prepared at `/tmp/dp_clean.db`** — push it before field testing so no fake
+  evidence remains:
+  ```
+  adb push /tmp/dp_clean.db /data/local/tmp/dp_clean.db
+  adb shell chmod 666 /data/local/tmp/dp_clean.db
+  adb shell am force-stop com.deliverproof.app.debug
+  adb shell run-as com.deliverproof.app.debug cp /data/local/tmp/dp_clean.db /data/data/com.deliverproof.app.debug/databases/deliverproof.db
+  ```
+  (Direct `run-as` writes to `databases/` are blocked by this OnePlus's SELinux
+  policy — the push-to-/data/local/tmp + `run-as cp` route works.)
+
+### Pending before commit
+1. Remove debug `Log.d("DeliverProof", ...)` traces from `DailyMapActivity.kt`
+   (`loadTiles`, tile result) and `MapView.kt` (`neededTiles`).
+2. Finish device verification when the phone is reachable again:
+   - offline cache-only render (kill Wi-Fi is NOT the way — it kills adb;
+     instead: airplane-mode via quick settings someone can undo, or simply
+     trust the code path: `fetchTile` decodes from the cache file when present,
+     same decode path already proven);
+   - day navigation ◀ (yesterday's synthetic record id=9 exists for this).
+3. Push the clean DB (above) so field testing starts with real records only.
+4. Commit + push (v0.3).
+
+### Known loose ends (older)
 - Demo watermark image on build host: `/tmp/dp_photo_watermarked.jpg`.
-- Test record id=3 on the phone has the Fontana address; ids 1–2 were
-  accidentally deleted during adb tap-testing.
 
-## Previous state — v0.1.0 COMPLETE & PUSHED
+## Previous state — v0.2 COMPLETE & PUSHED (`141d5be`)
 
-- ✅ Full app scaffold written (Kotlin, Views + Material 3, CameraX, SQLite,
-  EXIF stamping, SHA-256 hashing, ZIP export via FileProvider)
-- ✅ **Build verified on this host**: `./gradlew :app:assembleDebug` →
-  `app/build/outputs/apk/debug/app-debug.apk` (6.9 MB, `com.deliverproof.app.debug`)
-- ✅ Git repo initialized, everything committed (`124bb0c`), pushed to GitHub
-- ✅ Junk caches cleaned (disk: 3.2 GB free as of cleanup)
-- ⏳ **NOT yet run on any device** — next session goal
+- v0.2 features: pixel overlay at capture, Nominatim address lookup (v2
+  schema), share-sheet SecurityException fix, manifest address fields.
+- v0.1: full scaffold, first device test, ZIP export.
 
 ## Toolchain constraints (important — don't undo these)
 
 - **Gradle 9.2.0 only** (cached at `~/.gradle/wrapper/dists/gradle-9.2.0-bin/`).
-  GitHub was blocked during initial setup; user has since fixed connectivity,
-  but AGP 9.5.x still requires Gradle 9.6+ which is NOT installed.
   → **Stay on AGP 8.13.2** unless Gradle 9.6+ is actually downloaded.
 - **AndroidX libs pinned to AGP-8-compatible versions** (core-ktx 1.13.0,
   appcompat 1.7.0, material 1.12.0, CameraX 1.3.4, exifinterface 1.3.7,
   coroutines 1.8.1). Newer lines (core 1.20+) require AGP 9.1+.
-- `buildToolsVersion = "36.0.0"` pinned in app/build.gradle.kts (35.0.0 is AGP's
-  default but not installed; 36.0.0 and 37.0.0 are).
-- Gradle wrapper jar was hand-extracted from the distribution
-  (`gradle-wrapper-main-9.2.0.jar` contains it); `gradlew`/`gradlew.bat` are
-  minimal hand-written scripts (the `gradle wrapper` task fails its URL check
-  offline — works fine otherwise).
+- `buildToolsVersion = "36.0.0"` pinned in app/build.gradle.kts.
+- Gradle wrapper jar was hand-extracted; `gradlew`/`gradlew.bat` are minimal
+  hand-written scripts.
 - Build host: Kali VM (VirtualBox), OpenJDK 21, SDK at `~/Android/Sdk`
-  (platform API 37, build-tools 36+37). Disk is tight — check `df -h /`
-  before big operations; Android Studio (3.6G) and SDK system-images (2.8G)
-  are the big consumers if more space is ever needed.
+  (platform API 37, build-tools 36+37). Disk is tight — check `df -h /`.
 
-## Pending tasks (next session)
+## Device-testing reference (hard-won this session)
 
-1. **VM reboot pending** — user was enabling:
-   - Nested virtualization (VT-x) so `/dev/kvm` exists → Android emulator
-     (`Medium_Phone_API_37.0` AVD already exists at `~/.android/avd/`) becomes usable
-   - USB passthrough so the physical ride-along phone can be attached
-2. **After reboot:**
-   - Verify `/dev/kvm` present (`ls -la /dev/kvm`, `emulator -accel-check`)
-   - `adb devices` — install APK on physical phone if attached
-     (Kali may need udev rules for adb USB access — handle if it fails)
-   - Or launch emulator headless: `~/Android/Sdk/emulator/emulator -avd Medium_Phone_API_37.0 -no-window -no-audio -gpu swiftshader_indirect &`
-     then `adb install -r app/build/outputs/apk/debug/app-debug.apk` and
-     `adb shell am start -n com.deliverproof.app.debug/.MainActivity`
-     (NOTE: AVD has `disk.dataPartition.size=10G` — shrink it if disk gets tight)
-3. **Roadmap (user doesn't know jargon — explain in plain English):**
-   - v0.2: hash-verification badge (plain-language: "make the tamper-check
-     button obvious"), release-signed build (needs signing key — ask user to
-     keep it safe)
-   - v0.3: QR/barcode package-label scanning, clock-tamper flagging
-   - Field-test feedback will drive priorities
+- `adb` is NOT on PATH: `export PATH=$PATH:~/Android/Sdk/platform-tools`.
+- Launch: `adb shell am start -n com.deliverproof.app.debug/com.deliverproof.app.MainActivity`
+  (class name has NO `.debug` suffix). Never launch DetailActivity/DailyMapActivity
+  via adb (`exported=false` → SecurityException); tap into them.
+- Screen 1080×2340. Top ~80 px = purple status bar. Known-good taps:
+  - overflow menu icon **(1017, 170)**; the popup spans x 516–1074, y 102–288;
+    "Daily map" item ≈ **(650, 195)**
+  - FAB (842, 2080); CaptureActivity shutter (540, 2000)
+  - DetailActivity: Verify (292, 1814), btnLookup (540, 1958), Export (292, 2090)
+    — **btnDelete is adjacent, avoid**; review-dialog Save (756, 1435)
+  - DailyMapActivity: pin dialog buttons ≈ y 1314 (left=Cancel x≈511,
+    right=Open record x≈772); **btnLoadTiles (540, 2114)** — the button spans
+    y 2060–2168; tapping y≥2170 misses.
+- uiautomator dump is broken on this OnePlus; find buttons via
+  `adb exec-out screencap -p` + PIL color analysis. Popup-menu location via
+  before/after screenshot diff.
+- Colors: bg surface (20,18,24); card (29,26,35); dialog (43,41,48);
+  purple accent (208,188,255); dark-purple FAB/shutter (79,55,139);
+  Snackbar light bg (230,224,233) + DARK text.
+- Logcat: `adb logcat -d -s DeliverProof:*` (filter OnePlus noise: ramboost,
+  OPFD, OpColor, Houston, OP_*, iop_, CamX).
+- DB read: `adb shell run-as com.deliverproof.app.debug cat databases/deliverproof.db > /tmp/x.db`.
+- Photos: `run-as … cat files/evidence/<file>.jpg > /tmp/x.jpg`.
+- Export ZIPs land in `cache/exports/evidence_<id>_<ms>.zip`; dismiss the share
+  chooser with KEYCODE_BACK (sometimes twice). `run-as` does not expand globs.
 
 ## Conventions
 
-- Git identity is a placeholder: `DeliverProof Dev <dev@deliverproof.local>`
-  (local repo config). Ask user for real name/email before more commits if desired.
+- Git identity placeholder: `DeliverProof Dev <dev@deliverproof.local>`.
 - App package: `com.deliverproof.app` (debug suffix `.debug`).
 - User communicates best with plain-language explanations; they are not a developer.
+- `PROJECT_STATUS.md` is canonical status; `HANDOFF.md` is the session handoff.

@@ -33,4 +33,27 @@
     <string name="hash_mismatch">WARNING: hash mismatch — file may have been altered</string>
     <string name="delete_confirm">Permanently delete this evidence record and its photos?</string>
     <string name="export_share_title">Share evidence package</string>
+
+    <!-- Daily map -->
+    <string name="daily_map">Daily map</string>
+    <string name="map_prev_day">Previous day</string>
+    <string name="map_next_day">Next day</string>
+    <string name="map_prev_arrow">◀</string>
+    <string name="map_next_arrow">▶</string>
+    <string name="map_load_tiles">Load street map (online)</string>
+    <string name="map_reload_tiles">Refresh street map (online)</string>
+    <string name="map_no_days">No evidence records yet.
+Capture a delivery first, then its stop will appear here.</string>
+    <string name="map_no_stops">No stops recorded on this day</string>
+    <string name="map_stops_summary">%1$d stop(s) today · all with GPS</string>
+    <string name="map_stops_summary_no_gps">%1$d stop(s) today · %2$d without GPS</string>
+    <string name="map_tiles_stored">Street map stored on this phone — works offline</string>
+    <string name="map_tiles_partial">Street map loaded (%1$d tiles; %2$d unavailable)</string>
+    <string name="map_tiles_failed">Could not load street map — network problem?</string>
+    <string name="map_dialog_title">Stop %1$s</string>
+    <string name="map_dialog_time">Time: %1$s</string>
+    <string name="map_dialog_gps">GPS: %1$.6f, %2$.6f (±%3$.0f m)</string>
+    <string name="map_dialog_address">Address (looked up later): %1$s</string>
+    <string name="map_dialog_note">Note: %1$s</string>
+    <string name="map_open_record">Open record</string>
 </resources>

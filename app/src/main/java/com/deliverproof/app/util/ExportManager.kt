@@ -32,6 +32,7 @@ object ExportManager {
                 if (f.exists()) addFile(zip, f, "photo_extra.jpg")
             }
 
+
             val isoFmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US)
             val json = JSONObject().apply {
                 put("schema", "deliverproof/1")
@@ -55,6 +56,12 @@ object ExportManager {
                 put("address_provider", record.addressProvider)
                 put("photo_sha256", record.photoSha256)
                 put("extra_photo_sha256", record.extraPhotoSha256)
+                put("overlay_photo_sha256", record.overlayPhotoSha256)
+                put(
+                    "overlay_stamped_iso",
+                    record.overlayStampMs?.let { isoFmt.format(Date(it)) }
+                )
+                put("overlay_stamp_reason", record.overlayStampReason)
                 put("note", record.note)
                 put("device_model", record.deviceModel)
                 put("device_manufacturer", record.deviceManufacturer)
@@ -81,6 +88,9 @@ object ExportManager {
                 appendLine("address_provider,${record.addressProvider ?: ""}")
                 appendLine("photo_sha256,${record.photoSha256}")
                 appendLine("extra_photo_sha256,${record.extraPhotoSha256 ?: ""}")
+                appendLine("overlay_photo_sha256,${record.overlayPhotoSha256 ?: ""}")
+                appendLine("overlay_stamped_iso,${record.overlayStampMs?.let { isoFmt.format(Date(it)) } ?: ""}")
+                appendLine("overlay_stamp_reason,${record.overlayStampReason ?: ""}")
                 appendLine("note,\"${(record.note ?: "").replace("\"", "\"\"")}\"")
                 appendLine("device,${record.deviceManufacturer} ${record.deviceModel}")
                 appendLine("os_version,${record.osVersion}")

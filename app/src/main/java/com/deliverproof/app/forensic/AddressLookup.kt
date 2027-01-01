@@ -8,11 +8,12 @@ import java.net.URL
 
 /**
  * Optional reverse-geocoding (GPS -> street address) via OpenStreetMap's
- * Nominatim service. This is the ONLY network feature in the app: it is
- * invoked solely when the driver explicitly taps "Look up address", and its
- * result is stored as derived, non-authoritative metadata beside the
- * evidence record — never inside the hashed photo or the evidence manifest's
- * authoritative fields.
+ * Nominatim service. One of exactly two network features in the app (the
+ * other is [TileFetcher] for optional street-map tiles); like that one, it
+ * is invoked solely when the driver explicitly asks for it — here, by
+ * tapping "Look up address" — and its result is stored as derived,
+ * non-authoritative metadata beside the evidence record: never inside the
+ * hashed photo or the evidence manifest's authoritative fields.
  *
  * Nominatim usage policy: max ~1 request/second, descriptive User-Agent.
  * A manual, on-demand lookup by a single driver is well within policy.

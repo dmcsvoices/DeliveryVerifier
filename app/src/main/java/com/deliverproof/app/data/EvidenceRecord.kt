@@ -33,5 +33,11 @@ data class EvidenceRecord(
     // lookup time + provider so reviewers know it was added after capture.
     val addressText: String? = null,
     val addressLookupMs: Long? = null,
-    val addressProvider: String? = null
+    val addressProvider: String? = null,
+    // Pixel-overlay stamping audit trail: photoSha256 above is the
+    // capture-time anchor; these record the latest file hash whenever the
+    // overlay was written/refreshed (address lookup, export, share).
+    val overlayPhotoSha256: String? = null,
+    val overlayStampMs: Long? = null,
+    val overlayStampReason: String? = null
 )
